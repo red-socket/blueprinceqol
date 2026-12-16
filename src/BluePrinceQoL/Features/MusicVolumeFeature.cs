@@ -683,7 +683,7 @@ public class MusicVolumeFeature : Feature
         {
             tmp.text = text;
             tmp.horizontalAlignment = HorizontalAlignmentOptions.Right;
-            tmp.textWrappingMode = TextWrappingModes.NoWrap;
+            TmpCompat.SetWrap(tmp, false);
             tmp.overflowMode = TextOverflowModes.Overflow;
         }
         var rt = go.GetComponent<RectTransform>();

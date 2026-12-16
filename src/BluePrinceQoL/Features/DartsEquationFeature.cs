@@ -425,6 +425,26 @@ public class DartsEquationFeature : Feature
         _divide = font.HasCharacter('÷', true) ? "÷" : "/";
         _raw = null;  // rebuild with these glyphs
 
+        try
+        {
+            Build(font);
+        }
+        catch (Exception e)
+        {
+            if (_root != null) UnityEngine.Object.Destroy(_root);
+            _root = null;
+            _panel = null;
+            _tmp = null;
+            _gaveUp = true;
+            Core.Log.Warning($"[{Name}] could not build the equation panel: {e}");
+            return false;
+        }
+        Core.Log.Msg($"[{Name}] using game font '{font.name}'");
+        return true;
+    }
+
+    private void Build(TMP_FontAsset font)
+    {
         _root = new GameObject("BluePrinceQoL DartsEquation");
         UnityEngine.Object.DontDestroyOnLoad(_root);
         var canvas = _root.AddComponent<Canvas>();
@@ -444,13 +464,11 @@ public class DartsEquationFeature : Feature
         _tmp.font = font;
         _tmp.color = new Color(1f, 0.97f, 0.88f, 1f);
         _tmp.fontStyle = FontStyles.Bold;
-        _tmp.textWrappingMode = TextWrappingModes.Normal;
+        TmpCompat.SetWrap(_tmp, true);
         _tmp.overflowMode = TextOverflowModes.Overflow;
         _tmp.alignment = TextAlignmentOptions.Center;
         _tmp.raycastTarget = false;
         _tmp.richText = true;
         _shownText = null;
-        Core.Log.Msg($"[{Name}] using game font '{font.name}'");
-        return true;
     }
 }

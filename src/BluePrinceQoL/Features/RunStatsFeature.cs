@@ -6,6 +6,7 @@ using Il2CppBluePrince.UI;
 using Il2CppHutongGames.PlayMaker;
 using Il2CppTMPro;
 using MelonLoader;
+using BluePrinceQoL.Util;
 using UnityEngine;
 
 namespace BluePrinceQoL.Features;
@@ -602,6 +603,25 @@ public class RunStatsFeature : Feature
                 return false;
             }
 
+            try
+            {
+                Build(font, mat, color);
+            }
+            catch (Exception e)
+            {
+                if (_root != null) UnityEngine.Object.Destroy(_root);
+                _root = null;
+                _tmp = null;
+                _gaveUp = true;
+                Core.Log.Warning($"[RunStats] could not build the game-font line, using the plain fallback text: {e}");
+                return false;
+            }
+            Core.Log.Msg($"[RunStats] using game font '{font.name}'" + (mat != null ? $" with material '{mat.name}'" : ""));
+            return true;
+        }
+
+        private void Build(TMP_FontAsset font, Material mat, Color color)
+        {
             _root = new GameObject("BluePrinceQoL RunStats");
             UnityEngine.Object.DontDestroyOnLoad(_root);
             var canvas = _root.AddComponent<Canvas>();
@@ -614,14 +634,12 @@ public class RunStatsFeature : Feature
             _tmp.font = font;
             if (mat != null) _tmp.fontSharedMaterial = mat;
             _tmp.color = color;
-            _tmp.textWrappingMode = TextWrappingModes.NoWrap;
+            TmpCompat.SetWrap(_tmp, false);
             _tmp.overflowMode = TextOverflowModes.Overflow;
             _tmp.raycastTarget = false;
             _tmp.richText = true;
             _shownText = null;
             if (!font.HasCharacter('·', true)) _f._sep = "  -  ";
-            Core.Log.Msg($"[RunStats] using game font '{font.name}'" + (mat != null ? $" with material '{mat.name}'" : ""));
-            return true;
         }
 
         public void DrawImgui()

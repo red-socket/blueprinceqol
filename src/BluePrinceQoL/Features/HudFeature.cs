@@ -8,6 +8,7 @@ using Il2CppTMPro;
 using UnityEngine.UI;
 using MelonLoader;
 using UnityEngine;
+using BluePrinceQoL.Util;
 
 namespace BluePrinceQoL.Features;
 
@@ -103,6 +104,7 @@ public class HudFeature : Feature
     private Image _sunImg, _clockImg;
     private LayoutElement _sunLayout, _clockLayout, _gapLayout;
     private GameObject _gap;
+    private float _layoutFontSize = -1f;
     private static Sprite _sunSprite, _clockSprite;
 
     protected override void CreatePrefs()
@@ -155,7 +157,16 @@ public class HudFeature : Feature
     public override void OnUpdate()
     {
         UpdateState();
-        SyncTmp();
+        try
+        {
+            SyncTmp();
+        }
+        catch (Exception e)
+        {
+            DestroyTmp();
+            _tmpGaveUp = true;
+            Core.Log.Warning($"[Hud] game-font HUD failed, using the plain fallback text: {e}");
+        }
     }
 
     private void UpdateState()
@@ -279,8 +290,9 @@ public class HudFeature : Feature
         SetActive(_timeTmp.gameObject, timeText.Length > 0);
 
         float fontSize = Mathf.Max(10f, Screen.height * Mathf.Clamp(_fontScale.Value, 0.005f, 0.2f));
-        if (!Mathf.Approximately(fontSize, _tmp.fontSize))
+        if (!Mathf.Approximately(fontSize, _layoutFontSize))
         {
+            _layoutFontSize = fontSize;
             _tmp.fontSize = fontSize;
             _timeTmp.fontSize = fontSize;
             float icon = fontSize * Mathf.Clamp(_iconScale.Value, 0.3f, 3f);
@@ -354,6 +366,39 @@ public class HudFeature : Feature
         _sunSprite ??= LoadIcon("sun_icon.rgba");
         _clockSprite ??= LoadIcon("clock_icon.rgba");
 
+        try
+        {
+            BuildTmp(font, mat, color);
+        }
+        catch (Exception e)
+        {
+            // Never leave a half-built row (e.g. a full-size sun icon) on screen with nothing managing it.
+            DestroyTmp();
+            _tmpGaveUp = true;
+            Core.Log.Warning($"[Hud] could not build the game-font HUD, using the plain fallback text: {e}");
+            return false;
+        }
+
+        Core.Log.Msg($"[Hud] using game font '{font.name}'" + (mat != null ? $" with material '{mat.name}'" : "") +
+                     (_sunSprite != null && _clockSprite != null ? ", with icons" : ", icons unavailable"));
+        return true;
+    }
+
+    private void DestroyTmp()
+    {
+        if (_tmpRoot != null) UnityEngine.Object.Destroy(_tmpRoot);
+        _tmpRoot = null;
+        _tmp = _timeTmp = null;
+        _sunImg = _clockImg = null;
+        _sunLayout = _clockLayout = _gapLayout = null;
+        _gap = null;
+        _rowRect = null;
+        _rowLayout = null;
+        _layoutFontSize = -1f;
+    }
+
+    private void BuildTmp(TMP_FontAsset font, Material mat, Color color)
+    {
         _tmpRoot = new GameObject("BluePrinceQoL HUD");
         UnityEngine.Object.DontDestroyOnLoad(_tmpRoot);
         var canvas = _tmpRoot.AddComponent<Canvas>();
@@ -384,11 +429,10 @@ public class HudFeature : Feature
         _timeTmp = MakeText(row, "Time", font, mat, color);
 
         _tmpShownText = _timeShownText = null;
+        _layoutFontSize = -1f; // size the icons before the first frame
         if (!font.HasCharacter('\u00B7', true)) _sep = "  -  ";
         _lastDay = int.MinValue; // rebuild the text with the new separator
-        Core.Log.Msg($"[Hud] using game font '{font.name}'" + (mat != null ? $" with material '{mat.name}'" : "") +
-                     (_sunSprite != null && _clockSprite != null ? ", with icons" : ", icons unavailable"));
-        return true;
+        _tmpRoot.SetActive(false); // SyncTmp shows it once it is laid out
     }
 
     private static TextMeshProUGUI MakeText(GameObject row, string name, TMP_FontAsset font, Material mat, Color color)
@@ -399,7 +443,7 @@ public class HudFeature : Feature
         t.font = font;
         if (mat != null) t.fontSharedMaterial = mat;
         t.color = color;
-        t.textWrappingMode = TextWrappingModes.NoWrap;
+        TmpCompat.SetWrap(t, false);
         t.overflowMode = TextOverflowModes.Overflow;
         t.alignment = TextAlignmentOptions.Midline;
         t.raycastTarget = false;
